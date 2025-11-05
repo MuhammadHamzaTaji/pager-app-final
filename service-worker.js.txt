@@ -1,0 +1,45 @@
+// Service Worker file - essential for enabling the "Add to Home Screen" feature (PWA).
+
+const CACHE_NAME = 'pager-app-v1';
+// We only cache the core files needed for installation, as the app is real-time and requires network.
+const urlsToCache = [
+    './', // index.html
+    'manifest.json'
+];
+
+// Installation event: Caches the core files.
+self.addEventListener('install', (event) => {
+    console.log('Service Worker: Installing and caching assets.');
+    event.waitUntil(
+        caches.open(CACHE_NAME)
+            .then((cache) => {
+                return cache.addAll(urlsToCache);
+            })
+            .catch(err => console.error('Service Worker install failed:', err))
+    );
+});
+
+// Fetch event: Defines how resources are loaded.
+self.addEventListener('fetch', (event) => {
+    // For a real-time app like this, we prioritize network freshness (Firestore data).
+    // This setting attempts to get data from the network first, falling back to cache if offline.
+    event.respondWith(
+        fetch(event.request).catch(() => caches.match(event.request))
+    );
+});
+
+// Activation event: Cleans up old caches.
+self.addEventListener('activate', (event) => {
+    const cacheWhitelist = [CACHE_NAME];
+    event.waitUntil(
+        caches.keys().then((cacheNames) => {
+            return Promise.all(
+                cacheNames.map((cacheName) => {
+                    if (cacheWhitelist.indexOf(cacheName) === -1) {
+                        return caches.delete(cacheName);
+                    }
+                })
+            );
+        })
+    );
+});

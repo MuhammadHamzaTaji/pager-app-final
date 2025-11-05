@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Call Alert Pager</title>
+    <!-- Link to manifest file for PWA installation -->
+    <link rel="manifest" href="manifest.json">
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #e5e7eb;
+        }
+        .chat-scroll {
+            height: 40vh; /* Chat area height for mobile view */
+            overflow-y: auto;
+            scroll-behavior: smooth;
+        }
+        /* Custom scrollbar for aesthetics */
+        .chat-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .chat-scroll::-webkit-scrollbar-thumb {
+            background-color: #d1d5db;
+            border-radius: 3px;
+        }
+        .ring-button-base {
+            /* Even bigger button size */
+            width: 128px; /* w-32 */
+            height: 128px; /* h-32 */
+            background-color: #9ca3af; /* bg-gray-400 */
+            color: white;
+            border-radius: 9999px; /* rounded-full */
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.04); /* shadow-2xl */
+            transition: all 0.15s ease-in-out;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            ring: 4px solid #d1d5db; /* ring-gray-300 */
+        }
+        .ring-button-active {
+            background-color: #dc2626; /* bg-red-600 */
+            box-shadow: 0 20px 25px -5px rgba(239, 68, 68, 0.4), 0 10px 10px -5px rgba(239, 68, 68, 0.1);
+            ring: 4px solid #f87171; /* ring-red-400 */
+            animation: pulse-ring 1s infinite;
+        }
+
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+        }
+
+        /* Custom Switch Styles for Alert Mode */
+        .alert-mode-switch {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 12px;
+            background-color: #fff;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            user-select: none;
+        }
+
+        .alert-mode-switch:hover {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 1px #3b82f6;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- Main App Container -->
+    <div id="app-container" class="w-full max-w-md bg-white shadow-2xl rounded-2xl p-6 md:p-8">
+        <h1 class="text-2xl font-bold text-gray-800 mb-2 text-center">Real-Time Pager & Chat</h1>
+        <p class="text-sm text-red-500 font-semibold mb-4 text-center">Important: Keep screen awake for best connectivity (Wakelock On).</p>
+
+        <!-- Status & User ID -->
+        <div class="mb-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
+            <div id="status-message" class="text-xs font-medium text-blue-700">Initializing...</div>
+            <div id="channel-id-display" class="text-xs text-gray-500 mt-1">Channel ID: <span class="font-mono font-semibold text-gray-700">PUBLIC_COMM_CHANNEL</span></div>
+            <div id="user-id-display" class="text-xs text-gray-500 mt-1 truncate">Your ID: Loading...</div>
+        </div>
+
+        <!-- 1. Pager/Alert Section -->
+        <div class="bg-gray-100 p-4 rounded-xl shadow-md mb-6 border border-gray-300">
+            <h2 class="text-lg font-semibold text-gray-700 mb-3 text-center">Send Alert (Ring)</h2>
+            
+            <!-- Ringtone Select Box -->
+            <div class="mb-4">
+                <label for="ringtone-select" class="block text-sm font-medium text-gray-700 mb-1">Select Ringtone (For Sending):</label>
+                <select id="ringtone-select" class="w-full p-2 border border-gray-400 rounded-lg text-sm bg-white focus:ring-red-500 focus:border-red-500">
+                    <option value="classic_phone">1. Classic Phone Ring</option>
+                    <option value="car_chirp">2. Remote Car Lock (Chirp)</option>
+                    <option value="ambulance_siren">3. Emergency Ambulance Siren</option>
+                    <option value="door_knock">4. Wooden Door Knock</option>
+                    <option value="digital_alarm">5. Digital Alarm Clock (Fast Beep)</option>
+                    <option value="analog_alarm">6. Analog Alarm Clock (Buzz)</option>
+                    <option value="digital_chime">7. Digital Chime (Oven Timer)</option>
+                    <option value="beep">8. Simple Beep</option>
+                    <option value="laser_blast">9. Laser Blast / Sci-Fi</option>
+                    <option value="cash_register">10. Cash Register Ding</option>
+                    <option value="game_over">11. Game Over Tone</option>
+                    <option value="whistle">12. High Whistle</option>
+                    <option value="bubble_pop">13. Bubble Pop Sound</option>
+                    <option value="sub_ping">14. Submarine Ping</option>
+                    <option value="train_horn">15. Train Horn</option>
+                </select>
+            </div>
+            
+            <!-- Alert Mode Switch -->
+            <div id="alert-mode-switch" class="alert-mode-switch mb-6 cursor-pointer">
+                <span class="text-sm font-semibold text-gray-700">Alert Mode (On Receive):</span>
+                <span id="alert-mode-display" class="text-sm font-bold text-red-600">Ring + Vibrate</span>
+            </div>
+
+            <!-- Large Center Ring Button with Bell Icon -->
+            <div class="flex flex-col items-center">
+                <button id="send-alert-btn"
+                        class="ring-button-base disabled:opacity-50"
+                        disabled>
+                    <!-- Bell Icon (Inline SVG) -->
+                    <svg id="bell-icon" class="w-12 h-12" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707l-.707-.707V8a6 6 0 00-6-6zm-6 9.414V8a6 6 0 1112 0v3.414l-1.293 1.293A.999.999 0 0014 13H6a.999.999 0 00-.707-.293l-.293-.293zM10 16a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd" fill-rule="evenodd"></path>
+                    </svg>
+                </button>
+                <div id="lock-status" class="text-center text-sm font-semibold text-gray-500 mt-3 h-5">
+                    Tap to Send Alert (Will Vibrate on Sender)
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Chat Section -->
+        <div class="bg-gray-100 p-4 rounded-xl shadow-md">
+            <h2 class="text-lg font-semibold text-gray-700 mb-3">Real-Time Chat</h2>
+
+            <!-- Chat Messages Display Area -->
+            <div id="messages" class="chat-scroll bg-white p-3 rounded-lg border border-gray-300 mb-3 space-y-3">
+                <!-- Messages will be injected here -->
+                <div class="text-center text-sm text-gray-400 p-4">Start the conversation!</div>
+            </div>
+
+            <!-- Message Input Form -->
+            <div class="flex space-x-2">
+                <input type="text" id="message-input" placeholder="Type your message..."
+                       class="flex-grow p-2 border border-gray-300 rounded-lg text-sm focus:ring-blue-500 focus:border-blue-500 transition duration-150"
+                       maxlength="200">
+                <button id="send-message-btn"
+                        class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transform active:scale-95 transition duration-150 disabled:opacity-50"
+                        disabled>
+                    Send
+                </button>
+            </div>
+        </div>
+
+        <!-- Hidden Audio Context for Tones -->
+        <audio id="ring-audio" src="" style="display: none;"></audio>
+
+    </div>
+
+    <!-- Firebase and Application Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, serverTimestamp, setLogLevel, doc, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables provided by the Canvas environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db;
+        let auth;
+        let userId = null;
+        let isAuthReady = false;
+        let audioContext;
+        let isLocked = false;
+        let currentLoopedInterval = null; 
+        let wakeLock = null; // New variable for Wakelock object
+        const CHANNEL_ID = 'PUBLIC_COMM_CHANNEL'; 
+        
+        // Alert Mode Logic
+        // Modes: 0: Ring + Vibrate, 1: Ring Only, 2: Vibrate Only
+        let alertMode = 0; 
+        const ALERT_MODES = [
+            { name: 'Ring + Vibrate', color: 'text-red-600' },
+            { name: 'Ring Only', color: 'text-blue-600' },
+            { name: 'Vibrate Only', color: 'text-green-600' }
+        ];
+
+        const statusMessage = document.getElementById('status-message');
+        const userIdDisplay = document.getElementById('user-id-display');
+        const messagesElement = document.getElementById('messages');
+        const sendAlertBtn = document.getElementById('send-alert-btn');
+        const sendMessageBtn = document.getElementById('send-message-btn');
+        const messageInput = document.getElementById('message-input');
+        const ringtoneSelect = document.getElementById('ringtone-select');
+        const lockStatusDisplay = document.getElementById('lock-status');
+        const alertModeSwitch = document.getElementById('alert-mode-switch');
+        const alertModeDisplay = document.getElementById('alert-mode-display');
+        
+        // --- Utility Functions ---
+        async function retry(fn, retries = 3, delay = 1000) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    return await fn();
+                } catch (error) {
+                    if (i === retries - 1) throw error;
+                    await new Promise(resolve => setTimeout(resolve, delay * Math.pow(2, i)));
+                }
+            }
+        }
+
+        // --- Wakelock Implementation (Keeps screen awake for better connectivity) ---
+        async function requestWakeLock() {
+            if ('wakeLock' in navigator) {
+                try {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                    console.log('Screen Wake Lock active.');
+                    statusMessage.textContent = 'Connected! Screen will not lock (Wakelock ON).';
+                    
+                    wakeLock.addEventListener('release', () => {
+                        console.log('Screen Wake Lock released.');
+                        statusMessage.textContent = 'Connected! Screen will lock (Wakelock OFF).';
+                    });
+                } catch (err) {
+                    console.error('Screen Wake Lock request failed:', err);
+                    statusMessage.textContent = 'Connected! Wakelock failed (Screen may lock).';
+                }
+            } else {
+                 console.log('Wake Lock API not supported.');
+            }
+        }
+        
+        // Re-acquire the lock when the page becomes visible
+        document.addEventListener('visibilitychange', async () => {
+            if (wakeLock !== null && document.visibilityState === 'visible') {
+                requestWakeLock();
+            }
+        });
+
+
+        // --- Firebase Initialization ---
+        async function initializeFirebase() {
+            try {
+                setLogLevel('debug');
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // Authentication (Try custom token first, then anonymous)
+                await retry(async () => {
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                });
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        userIdDisplay.textContent = `Your ID: ${userId}`;
+                        isAuthReady = true;
+                        sendAlertBtn.disabled = false;
+                        sendMessageBtn.disabled = false;
+                        
+                        // Request Wakelock immediately after auth
+                        requestWakeLock();
+                        
+                        setupRealtimeListeners();
+                        
+                        // Initialize Audio Context only after user interaction
+                        document.body.addEventListener('click', () => {
+                            if (!audioContext) {
+                                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                            }
+                        }, { once: true });
+                        
+                        // Load saved alert mode from Local Storage
+                        loadAlertMode();
+
+                    } else {
+                        statusMessage.textContent = 'Authentication error. Please refresh.';
+                        sendAlertBtn.disabled = true;
+                        sendMessageBtn.disabled = true;
+                    }
+                });
+            } catch (error) {
+                console.error("Firebase Initialization or Authentication Error:", error);
+                statusMessage.textContent = `Error: ${error.message}. Please refresh.`;
+            }
+        }
+        
+        // --- Alert Mode Storage ---
+        function loadAlertMode() {
+            // Local Storage is used here for non-critical, user-preference data
+            const savedMode = localStorage.getItem('pagerAlertMode');
+            if (savedMode !== null) {
+                alertMode = parseInt(savedMode, 10);
+            }
+            updateAlertModeUI();
+        }
+
+        function saveAlertMode() {
+            localStorage.setItem('pagerAlertMode', alertMode.toString());
+        }
+
+        function updateAlertModeUI() {
+            const mode = ALERT_MODES[alertMode];
+            alertModeDisplay.textContent = mode.name;
+            // Remove all color classes and apply the correct one
+            ALERT_MODES.forEach(m => alertModeDisplay.classList.remove(m.color));
+            alertModeDisplay.classList.add(mode.color);
+            
+            // Update switch background based on Vibrate Only mode
+            if (alertMode === 2) {
+                alertModeSwitch.classList.add('bg-green-50', 'border-green-400');
+            } else {
+                alertModeSwitch.classList.remove('bg-green-50', 'border-green-400');
+            }
+        }
+
+        function toggleAlertMode() {
+            alertMode = (alertMode + 1) % ALERT_MODES.length;
+            saveAlertMode();
+            updateAlertModeUI();
+            
+            let explanation = '';
+            if (alertMode === 0) explanation = 'Alert will play Tone and Vibrate.';
+            else if (alertMode === 1) explanation = 'Alert will only play Tone (Vibration off).';
+            else if (alertMode === 2) explanation = 'Alert will only Vibrate (Tone off).';
+            
+            statusMessage.textContent = `Mode changed: ${explanation}`;
+        }
+
+
+        // --- Firestore Collection References ---
+        function getChannelRef() {
+            const collectionPath = `/artifacts/${appId}/public/data/${CHANNEL_ID}`;
+            return collection(db, collectionPath);
+        }
+
+        // --- Web Audio API for Tones ---
+
+        // Function to create and play a single tone
+        function playTone(frequency, duration, type = 'sine', volume = 0.5, startDelay = 0) {
+            if (alertMode === 2) { // Vibrate Only mode
+                return;
+            }
+            if (!audioContext) {
+                console.warn("Audio Context not initialized. User interaction needed.");
+                return;
+            }
+            try {
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                const startTime = audioContext.currentTime + (startDelay / 1000); 
+
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                oscillator.type = type;
+                
+                oscillator.frequency.setValueAtTime(frequency, startTime);
+                gainNode.gain.setValueAtTime(volume, startTime);
+
+                oscillator.start(startTime);
+                
+                const stopTime = audioContext.currentTime + (duration / 1000) + (startDelay / 1000);
+                
+                setTimeout(() => {
+                    if (gainNode.gain) {
+                        gainNode.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.05);
+                    }
+                    if (oscillator) {
+                        oscillator.stop(audioContext.currentTime + 0.1); 
+                    }
+                }, duration + startDelay);
+            } catch (e) {
+                console.error("Error playing tone:", e);
+            }
+        }
+        
+        // Stop the continuous ring interval
+        function stopLoopedTone() {
+            if (currentLoopedInterval !== null) {
+                clearInterval(currentLoopedInterval);
+                currentLoopedInterval = null;
+            }
+        }
+
+        // Function to play a single instance of a ringtone (or preview)
+        function playRingtone(toneName) {
+            stopLoopedTone(); // Stop any previous loop
+            
+            if (alertMode === 2) return; // Vibrate Only mode, don't play sound
+
+            // Tone Definitions (using playTone)
+            if (toneName === 'classic_phone') {
+                playTone(480, 500, 'square', 0.6);
+                playTone(440, 500, 'square', 0.6, 500);
+
+            } else if (toneName === 'ambulance_siren') {
+                const duration = 2000;
+                if (!audioContext) return;
+                const sirenOscillator = audioContext.createOscillator();
+                const sirenGain = audioContext.createGain();
+                sirenOscillator.connect(sirenGain);
+                sirenGain.connect(audioContext.destination);
+                sirenOscillator.type = 'triangle'; 
+                sirenGain.gain.setValueAtTime(0.7, audioContext.currentTime);
+                sirenOscillator.frequency.setValueAtTime(440, audioContext.currentTime);
+
+                const startTime = audioContext.currentTime;
+                const sweepDuration = 0.5;
+                const totalCycles = duration / (sweepDuration * 2 * 1000);
+
+                for (let i = 0; i < totalCycles; i++) {
+                    const time = startTime + i * sweepDuration * 2;
+                    sirenOscillator.frequency.linearRampToValueAtTime(880, time + sweepDuration);
+                    sirenOscillator.frequency.linearRampToValueAtTime(440, time + sweepDuration * 2);
+                }
+
+                sirenOscillator.start(startTime);
+                sirenOscillator.stop(startTime + duration / 1000);
+
+            } else if (toneName === 'car_chirp') {
+                playTone(3500, 100, 'square', 0.9);
+                playTone(3500, 100, 'square', 0.9, 150);
+
+            } else if (toneName === 'door_knock') {
+                const lowFreq = 150;
+                const shortDuration = 80;
+                playTone(lowFreq, shortDuration, 'square', 0.9, 0);
+                playTone(lowFreq, shortDuration, 'square', 0.9, 150);
+
+            } else if (toneName === 'digital_alarm') {
+                for (let i = 0; i < 4; i++) {
+                    setTimeout(() => playTone(2000, 80, 'square', 0.8), i * 150);
+                }
+
+            } else if (toneName === 'analog_alarm') {
+                const buzzDuration = 1500;
+                const buzzInterval = setInterval(() => {
+                    playTone(250, 50, 'square', 0.7);
+                    setTimeout(() => playTone(300, 50, 'square', 0.7), 60);
+                }, 120);
+                setTimeout(() => clearInterval(buzzInterval), buzzDuration);
+
+            } else if (toneName === 'digital_chime') {
+                playTone(523, 100, 'triangle', 0.7); 
+                playTone(659, 100, 'triangle', 0.7, 150); 
+                playTone(784, 100, 'triangle', 0.7, 300); 
+
+            } else if (toneName === 'beep') {
+                playTone(1000, 300, 'sine', 0.8);
+
+            } else if (toneName === 'laser_blast') {
+                playTone(500, 50, 'sawtooth', 0.8);
+                playTone(2500, 100, 'sawtooth', 0.9, 50);
+
+            } else if (toneName === 'cash_register') {
+                playTone(2000, 50, 'triangle', 0.7);
+                playTone(3000, 100, 'triangle', 0.9, 60);
+
+            } else if (toneName === 'game_over') {
+                playTone(300, 300, 'sawtooth', 0.8);
+                playTone(200, 400, 'sawtooth', 0.7, 300);
+
+            } else if (toneName === 'whistle') {
+                playTone(4000, 500, 'sine', 0.9);
+
+            } else if (toneName === 'bubble_pop') {
+                playTone(8000, 30, 'sine', 0.6);
+            } else if (toneName === 'sub_ping') {
+                playTone(100, 400, 'sine', 0.5, 500);
+
+            } else if (toneName === 'train_horn') {
+                playTone(350, 1000, 'sawtooth', 0.9);
+            } 
+            else {
+                playTone(880, 500, 'sine', 0.9); 
+            }
+        }
+        
+        // Function to start the continuous/looped ringtone playback
+        function playLoopedRingtone(toneName) {
+            stopLoopedTone(); // Stop any previous loop
+            
+            if (alertMode === 2) return; // Vibrate Only mode, don't play sound
+
+            if (!audioContext) return; 
+
+            if (toneName === 'classic_phone') {
+                currentLoopedInterval = setInterval(() => {
+                    playRingtone(toneName); 
+                }, 2000);
+            } else if (toneName === 'ambulance_siren') {
+                const sirenOscillator = audioContext.createOscillator();
+                const sirenGain = audioContext.createGain();
+                sirenOscillator.connect(sirenGain);
+                sirenGain.connect(audioContext.destination);
+                sirenOscillator.type = 'triangle';
+                sirenGain.gain.setValueAtTime(0.7, audioContext.currentTime);
+
+                const sweepDuration = 0.5; 
+                const loopStart = audioContext.currentTime;
+
+                sirenOscillator.frequency.setValueAtTime(440, loopStart); 
+                sirenOscillator.start(0);
+
+                const scheduleSweep = (time) => {
+                    sirenOscillator.frequency.linearRampToValueAtTime(880, time + sweepDuration);
+                    sirenOscillator.frequency.linearRampToValueAtTime(440, time + sweepDuration * 2);
+                };
+
+                currentLoopedInterval = setInterval(() => {
+                    scheduleSweep(audioContext.currentTime);
+                }, sweepDuration * 2 * 1000); 
+
+                scheduleSweep(loopStart);
+
+            } else if (toneName === 'digital_alarm') {
+                currentLoopedInterval = setInterval(() => {
+                    playRingtone(toneName); 
+                }, 2000); 
+
+            } else if (toneName === 'analog_alarm') {
+                currentLoopedInterval = setInterval(() => {
+                    playTone(250, 50, 'square', 0.7);
+                    playTone(300, 50, 'square', 0.7, 60);
+                }, 120);
+                
+            } else {
+                currentLoopedInterval = setInterval(() => playTone(1000, 500, 'sine', 0.8), 1000);
+            }
+        }
+
+
+        // --- Pager Alert Logic ---
+
+        // Function to toggle the continuous lock state
+        function handleLockToggle() {
+            if (!isAuthReady) return;
+            
+            isLocked = !isLocked;
+            const ringtone = ringtoneSelect.value;
+            
+            if (isLocked) {
+                // LOCKING: Send a persistent Firestore alert
+                sendAlertBtn.classList.add('ring-button-active');
+                lockStatusDisplay.textContent = 'LOCKED: Sending Continuous Alert (Will Vibrate)';
+                // SENDER: No tone, just vibrate
+                if (navigator.vibrate) navigator.vibrate(300);
+
+                retry(() => addDoc(getChannelRef(), {
+                    type: 'alert_lock',
+                    ringtone: ringtone,
+                    senderId: userId,
+                    isLocked: true,
+                    createdAt: serverTimestamp(),
+                    status: 'new' 
+                })).catch(e => console.error("Error sending lock alert:", e));
+
+            } else {
+                // UNLOCKING: Send an unlock alert
+                sendAlertBtn.classList.remove('ring-button-active');
+                lockStatusDisplay.textContent = 'Tap to Send Alert (Will Vibrate on Sender)';
+                // SENDER: No tone, just vibrate
+                if (navigator.vibrate) navigator.vibrate(150);
+
+                retry(() => addDoc(getChannelRef(), {
+                    type: 'alert_lock',
+                    ringtone: ringtone, 
+                    senderId: userId,
+                    isLocked: false,
+                    createdAt: serverTimestamp(),
+                    status: 'new' 
+                })).catch(e => console.error("Error sending unlock alert:", e));
+            }
+            statusMessage.textContent = isLocked ? `Alert: Locked! Continuous '${ringtone}' alert active.` : 'Alert: Unlocked. Ready to send once.';
+        }
+
+        // Handles single click/tap on the main button
+        async function sendAlert() {
+            if (!isAuthReady) return;
+
+            // If it's locked, a single click acts as an unlock/stop button
+            if (isLocked) {
+                handleLockToggle();
+                return;
+            }
+
+            const ringtone = ringtoneSelect.value;
+            
+            try {
+                sendAlertBtn.disabled = true;
+                
+                // SENDER: Only Haptic feedback (Vibrate) for success
+                if (navigator.vibrate) navigator.vibrate(100);
+                
+                await retry(() => addDoc(getChannelRef(), {
+                    type: 'alert',
+                    ringtone: ringtone,
+                    senderId: userId,
+                    createdAt: serverTimestamp(),
+                    status: 'new' 
+                }));
+                statusMessage.textContent = `Alert: '${ringtone}' sent to the other device.`;
+            } catch (error) {
+                console.error("Error sending alert: ", error);
+                statusMessage.textContent = 'An error occurred while sending the alert.';
+            } finally {
+                setTimeout(() => sendAlertBtn.disabled = false, 200); 
+            }
+        }
+
+        // --- Chat Messaging Logic (Same as before) ---
+        async function sendMessage() {
+            const text = messageInput.value.trim();
+            if (!text || !isAuthReady) return;
+
+            try {
+                sendMessageBtn.disabled = true;
+                await retry(() => addDoc(getChannelRef(), {
+                    type: 'message',
+                    text: text,
+                    senderId: userId,
+                    createdAt: serverTimestamp()
+                }));
+                messageInput.value = ''; 
+            } catch (error) {
+                console.error("Error sending message: ", error);
+                statusMessage.textContent = 'An error occurred while sending the message.';
+            } finally {
+                sendMessageBtn.disabled = false;
+            }
+        }
+
+
+        // --- UI Rendering and Realtime Listener ---
+
+        function renderMessage(data) {
+            const messageDiv = document.createElement('div');
+            const isMe = data.senderId === userId;
+            const time = data.createdAt ? new Date(data.createdAt.seconds * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '...';
+            const senderName = isMe ? 'You' : `Partner (${data.senderId.substring(0, 4)}...)`;
+
+            messageDiv.className = `flex ${isMe ? 'justify-end' : 'justify-start'}`;
+            messageDiv.innerHTML = `
+                <div class="max-w-xs p-3 rounded-xl shadow-md ${isMe ? 'bg-blue-600 text-white rounded-br-none' : 'bg-gray-200 text-gray-800 rounded-tl-none'}">
+                    <div class="text-xs font-semibold ${isMe ? 'text-blue-200' : 'text-gray-500'} mb-1">${senderName}</div>
+                    <div class="text-sm break-words">${data.text}</div>
+                    <div class="text-right text-xs mt-1 ${isMe ? 'text-blue-300' : 'text-gray-500'}">${time}</div>
+                </div>
+            `;
+            messagesElement.appendChild(messageDiv);
+        }
+
+        // Handle incoming alerts
+        function handleIncomingAlert(data, docId) {
+            if (data.senderId !== userId && data.status === 'new') {
+                const docRef = doc(db, `/artifacts/${appId}/public/data/${CHANNEL_ID}`, docId);
+                
+                // Determine actions based on Alert Mode setting on the receiver side
+                // Note: The audio will only play if the user has interacted with the screen.
+                const shouldRing = (alertMode === 0 || alertMode === 1);
+                const shouldVibrate = (alertMode === 0 || alertMode === 2);
+
+                if (data.type === 'alert') {
+                    // Single Alert
+                    if (shouldRing) {
+                        playRingtone(data.ringtone);
+                    }
+                    if (shouldVibrate && navigator.vibrate) {
+                        navigator.vibrate([100, 30, 100]); 
+                    }
+                    statusMessage.textContent = `Alert Received! Tone: ${shouldRing ? data.ringtone : 'OFF'}, Vibrate: ${shouldVibrate ? 'ON' : 'OFF'}`;
+
+                } else if (data.type === 'alert_lock') {
+                    // Lock Toggle Alert
+                    if (data.isLocked) {
+                        if (shouldRing) {
+                            playLoopedRingtone(data.ringtone);
+                        }
+                        if (shouldVibrate && navigator.vibrate) {
+                            // Long, distinctive vibration pattern for continuous alerts
+                            navigator.vibrate([500, 100, 500, 100, 500]); 
+                        }
+                        statusMessage.textContent = `Alert: Partner started continuous '${data.ringtone}' alert!`;
+                    } else {
+                        stopLoopedTone();
+                        if (shouldVibrate && navigator.vibrate) {
+                            navigator.vibrate(100);
+                        }
+                        statusMessage.textContent = `Alert: Continuous ring stopped by partner.`;
+                    }
+                }
+
+                // Immediately update document status to prevent re-ringing/re-triggering
+                updateDoc(docRef, { status: 'played' }).catch(e => console.error("Error updating alert status:", e)); 
+            }
+        }
+
+        // Main Realtime Listener
+        function setupRealtimeListeners() {
+            const channelQuery = query(getChannelRef());
+
+            onSnapshot(channelQuery, (snapshot) => {
+                snapshot.docChanges().forEach((change) => {
+                    const data = change.doc.data();
+                    const docId = change.doc.id;
+                    
+                    if (data.type === 'message' && change.type === 'added') {
+                        renderMessage(data);
+                    } else if ((data.type === 'alert' || data.type === 'alert_lock') && (change.type === 'modified' || change.type === 'added')) {
+                         handleIncomingAlert(data, docId);
+                    }
+                });
+                messagesElement.scrollTop = messagesElement.scrollHeight;
+
+            }, (error) => {
+                console.error("Realtime listener error: ", error);
+                statusMessage.textContent = 'Real-time data sync error. Check connection.';
+            });
+        }
+
+        // --- Haptic/Visual Feedback Logic ---
+        function handlePressStart() {
+            if (sendAlertBtn.disabled) return;
+            // SENDER: Haptic Feedback (Vibrate for 50ms if supported)
+            if (navigator.vibrate) {
+                navigator.vibrate(50); 
+            }
+            // Visual change: Grey to light red ONLY if NOT locked
+            if (!isLocked) {
+                 sendAlertBtn.classList.remove('bg-gray-400', 'shadow-2xl');
+                 sendAlertBtn.classList.add('bg-red-400', 'shadow-lg', 'ring-red-300'); 
+            }
+        }
+
+        function handlePressEnd() {
+            if (sendAlertBtn.disabled) return;
+            // Revert visual change: Light red back to grey ONLY if NOT locked
+            if (!isLocked) {
+                sendAlertBtn.classList.add('bg-gray-400', 'shadow-2xl');
+                sendAlertBtn.classList.remove('bg-red-400', 'shadow-lg', 'ring-red-300');
+            }
+        }
+
+
+        // --- Event Listeners ---
+        
+        // Haptic and Visual feedback
+        sendAlertBtn.addEventListener('mousedown', handlePressStart);
+        sendAlertBtn.addEventListener('mouseup', handlePressEnd);
+        sendAlertBtn.addEventListener('mouseleave', handlePressEnd); 
+        sendAlertBtn.addEventListener('touchstart', handlePressStart);
+        sendAlertBtn.addEventListener('touchend', handlePressEnd);
+        
+        // Single Tap/Click (Ring once, or Unlock if currently locked)
+        sendAlertBtn.addEventListener('click', sendAlert);
+        
+        // Double Tap/Click (Lock/Unlock toggle)
+        sendAlertBtn.addEventListener('dblclick', handleLockToggle);
+
+        // Alert Mode Switch Listener
+        alertModeSwitch.addEventListener('click', toggleAlertMode);
+
+        // Ringtone Preview on selection change (Changed to NOT play sound on sender)
+        ringtoneSelect.addEventListener('change', () => {
+            // No action needed on sender side for ringtone change, unless locked
+            if(isLocked) {
+                // If locked, send a new lock alert with the updated tone
+                handleLockToggle(); // First unlock (send false alert)
+                setTimeout(handleLockToggle, 500); // Then lock again (send true alert with new tone)
+            }
+        });
+
+        sendMessageBtn.addEventListener('click', sendMessage);
+        messageInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // Register Service Worker to enable PWA installation (Must be HTTPS/localhost)
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('service-worker.js').then(registration => {
+                    console.log('Service Worker registered:', registration);
+                }).catch(error => {
+                    console.log('Service Worker registration failed:', error);
+                });
+            });
+        }
+        
+        // Initial setup call
+        window.onload = initializeFirebase;
+    </script>
+</body>
+</html>
